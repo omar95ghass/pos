@@ -66,10 +66,8 @@ $exchangeSettings = $exchangeRateManager->getSystemSettings();
           $unitPrice = (float)($it['unit_price'] ?? 0);
           $salePrice = (float)($it['price'] ?? 0);
           
-          if ($exchangeSettings['exchange_rate_enabled'] != 0.0) {
-            $unitPrice = $exchangeRateManager->convertToDisplayCurrency($unitPrice, $it['currency'] ?? 'SYP');
-            $salePrice = $exchangeRateManager->convertToDisplayCurrency($salePrice, $it['currency'] ?? 'SYP');
-          }
+          $unitPrice = $exchangeRateManager->convertToDisplayCurrency($unitPrice, $it['currency'] ?? 'SYP');
+          $salePrice = $exchangeRateManager->convertToDisplayCurrency($salePrice, $it['currency'] ?? 'SYP');
         ?>
           <tr data-name="<?= strtolower($it['name_ar']) ?>">
             <td><?= htmlspecialchars($it['name_ar']) ?></td>

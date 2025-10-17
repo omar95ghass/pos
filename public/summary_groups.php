@@ -99,26 +99,24 @@ include 'header.php';
           $totalCostConverted = (float)$r['total_cost'];
           $netProfitConverted = (float)$r['net_profit'];
           
-          if ($exchangeSettings['exchange_rate_enabled'] != 0.0) {
-            $totalSalesConverted = $exchangeRateManager->convertToDisplayCurrency($totalSalesConverted, $r['currency']);
-            $totalCostConverted = $exchangeRateManager->convertToDisplayCurrency($totalCostConverted, $r['currency']);
-            $netProfitConverted = $exchangeRateManager->convertToDisplayCurrency($netProfitConverted, $r['currency']);
-          }
+          $totalSalesConverted = $exchangeRateManager->convertToDisplayCurrency($totalSalesConverted, $r['currency']);
+          $totalCostConverted = $exchangeRateManager->convertToDisplayCurrency($totalCostConverted, $r['currency']);
+          $netProfitConverted = $exchangeRateManager->convertToDisplayCurrency($netProfitConverted, $r['currency']);
         ?>
           <tr>
             <td><?= htmlspecialchars($r['group_name']) ?></td>
             <td><?= htmlspecialchars($r['item_name']) ?></td>
             <td><?= number_format((float)$r['qty'], 2) ?></td>
-            <td><?= number_format($totalSalesConverted, 2) ?><?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : '' ?></td>
-            <td><?= number_format($totalCostConverted, 2) ?><?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : '' ?></td>
-            <td><?= number_format($netProfitConverted, 2) ?><?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : '' ?></td>
+            <td><?= number_format($totalSalesConverted, 2) ?> <?= $exchangeSettings['base_currency'] ?></td>
+            <td><?= number_format($totalCostConverted, 2) ?> <?= $exchangeSettings['base_currency'] ?></td>
+            <td><?= number_format($netProfitConverted, 2) ?> <?= $exchangeSettings['base_currency'] ?></td>
           </tr>
         <?php endforeach; ?>
         <tr class="table-info fw-bold">
             <td colspan="3">المجموع النهائي</td>
-            <td><?= number_format($exchangeSettings['exchange_rate_enabled'] ? $exchangeRateManager->convertToDisplayCurrency($totalSales, 'SYP') : $totalSales, 2) ?><?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : '' ?></td>
-            <td><?= number_format($exchangeSettings['exchange_rate_enabled'] ? $exchangeRateManager->convertToDisplayCurrency($totalCost, 'SYP') : $totalCost, 2) ?><?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : '' ?></td>
-            <td><?= number_format($exchangeSettings['exchange_rate_enabled'] ? $exchangeRateManager->convertToDisplayCurrency($totalProfit, 'SYP') : $totalProfit, 2) ?><?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : '' ?></td>
+            <td><?= number_format($exchangeRateManager->convertToDisplayCurrency($totalSales, 'SYP'), 2) ?> <?= $exchangeSettings['base_currency'] ?></td>
+            <td><?= number_format($exchangeRateManager->convertToDisplayCurrency($totalCost, 'SYP'), 2) ?> <?= $exchangeSettings['base_currency'] ?></td>
+            <td><?= number_format($exchangeRateManager->convertToDisplayCurrency($totalProfit, 'SYP'), 2) ?> <?= $exchangeSettings['base_currency'] ?></td>
         </tr>
       </tbody>
     </table>

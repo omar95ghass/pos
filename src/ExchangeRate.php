@@ -49,7 +49,18 @@ class ExchangeRate {
         if ($fromCurrency === $toCurrency) {
             return $amount;
         }
-        
+        // Use break-even (usd_to_syp_rate) from settings for USD↔SYP conversions
+        $settings = $this->getSystemSettings();
+        $usdToSyp = (float)($settings['usd_to_syp_rate'] ?? 15000.0);
+        if ($usdToSyp <= 0) { $usdToSyp = 15000.0; }
+
+        if ($fromCurrency === 'SYP' && $toCurrency === 'USD') {
+            return $amount / $usdToSyp; // SYP → USD: price_syp / break-even
+        }
+        if ($fromCurrency === 'USD' && $toCurrency === 'SYP') {
+            return $amount * $usdToSyp; // USD → SYP: price_usd * break-even
+        }
+
         $rate = $this->getRate($fromCurrency, $toCurrency);
         if ($rate === null) {
             // Try reverse conversion
@@ -73,14 +84,18 @@ class ExchangeRate {
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
         
         if (!$result) {
+            // Always enable exchange rate logic by default
             return [
-                'exchange_rate_enabled' => 0,
+                'exchange_rate_enabled' => 1,
                 'base_currency' => 'SYP',
                 'usd_to_syp_rate' => 15000.0,
                 'try_to_syp_rate' => 500.0
             ];
         }
-        
+
+        // Enforce exchange-rate feature ON globally as requested
+        $result['exchange_rate_enabled'] = 1;
+
         return $result;
     }
     
@@ -119,12 +134,8 @@ class ExchangeRate {
      */
     public function convertToDisplayCurrency($price, $originalCurrency) {
         $settings = $this->getSystemSettings();
-        
-        if (!$settings['exchange_rate_enabled']) {
-            return $price;
-        }
-        
         $baseCurrency = $settings['base_currency'];
+        // Always convert to the display currency; if same, convertPrice is a no-op
         return $this->convertPrice($price, $originalCurrency, $baseCurrency);
     }
     
