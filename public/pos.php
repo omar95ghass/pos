@@ -134,6 +134,7 @@ $canAddDiscount = Auth::canAddDiscount($db);
         <input type="hidden" id="modalItemPrice">
         <input type="hidden" id="modalItemQty">
         <input type="hidden" id="modalItemGroupId">
+        <input type="hidden" id="modalItemCurrency">
 
         <div class="card mb-4 shadow-sm">
           <div class="card-header bg-light">
@@ -212,14 +213,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const saveNewNoteBtn = document.getElementById('saveNewNoteBtn');
   const addNotesToCartBtn = document.getElementById('addNotesToCartBtn');
   const noteSearchInput = document.getElementById('noteSearchInput');
-  const exchangeRateEnabled = <?= ($exchangeSettings['exchange_rate_enabled'] != 0.0 ? 'true' : 'false') ?>;
+  const exchangeRateEnabled = true;
   // console.log(exchangeRateEnabled);
 
   function formatPriceWithExchangeSafe(price, currency) {
       if (!exchangeRateEnabled) {
-          return price + " " + currency; // إذا لم يكن مفعل، يرجع السعر كما هو
+          return price + " " + currency;
       }
-      return formatPriceWithExchange(price, currency); // إذا مفعل، يستدعي الدالة الأصلية
+      return formatPriceWithExchange(price, currency);
   }
 
   function toastOk(msg) { if (typeof showToast === 'function') showToast(msg, 2500); }
@@ -239,8 +240,8 @@ document.addEventListener('DOMContentLoaded', () => {
       tr.innerHTML = `
         <td>${item.name}</td>
         <td><input type="number" class="form-control form-control-md qty-input" data-idx="${idx}" min="1" value="${item.quantity}"></td>
-        <td hidden><div><input type="text" class="form-control form-control-sm price-input" data-idx="${idx}" value="${item.unit_price}" placeholder="${(formatPriceWithExchangeSafe(fPrice, currency))}" data-auth="input_edit_price" ${canEditPrice ? '' : 'disabled' }><span class="input-group-text">${currency}</span></div></td>
-        <td><span class="item-total">${(item.quantity * item.unit_price)}</span></td>
+        <td hidden><div><input type="text" class="form-control form-control-sm price-input" data-idx="${idx}" value="${item.unit_price}" placeholder="${(formatPriceWithExchangeSafe(fPrice, item.currency || 'SYP'))}" data-auth="input_edit_price" ${canEditPrice ? '' : 'disabled' }><span class="input-group-text">${item.currency || 'SYP'}</span></div></td>
+        <td><span class="item-total">${formatPriceWithExchangeSafe(item.quantity * item.unit_price, item.currency || 'SYP')}</span></td>
         <td><button class="btn btn-sm btn-danger remove" data-idx="${idx}">×</button></td>`;
       tbody.appendChild(tr);
       
@@ -297,6 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const name = btn.dataset.name;
         const name_en = btn.dataset.namen;
         const price = parseFloat(btn.dataset.price);
+        const currency = btn.dataset.currency || 'SYP';
 
         // *** التعديل هنا: البحث عن qtyInput داخل الـ .card الأب ***
         const itemCard = btn.closest('.card'); // ابحث عن الكارد الأب
@@ -315,6 +317,7 @@ document.addEventListener('DOMContentLoaded', () => {
         modalItemPrice.value = price;
         modalItemQty.value = quantity; // تم تحديث الكمية هنا
         modalItemGroupId.value = groupId;
+        document.getElementById('modalItemCurrency').value = currency;
 
         // Fetch notes for the current group
         await fetchAndDisplayNotes(groupId);
@@ -517,6 +520,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const name_en = modalItemNameEn.value;
         const price = parseFloat(modalItemPrice.value);
         const quantity = parseFloat(modalItemQty.value);
+        const currency = document.getElementById('modalItemCurrency').value || 'SYP';
         const notes = currentSelectedNotes; // الملاحظات المختارة
 
         // ابحث عن صنف موجود بنفس الـ ID ونفس الملاحظات
@@ -529,7 +533,7 @@ document.addEventListener('DOMContentLoaded', () => {
             cart[existingIndex].quantity += quantity;
         } else {
             // إذا لم يكن موجودًا (أو كان موجودًا بملاحظات مختلفة)، أضفه كصنف جديد
-            cart.push({ item_id: id, name, name_en, unit_price: price, quantity, notes });
+            cart.push({ item_id: id, name, name_en, unit_price: price, quantity, currency, notes });
         }
 
         renderCart();
@@ -537,25 +541,44 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
   function recalcTotals() {
-    let subTotal = 0;
-    document.querySelectorAll('#cartTable tbody tr').forEach(tr => {
+    // Compute totals in the display (offer) currency; USD items remain unchanged, SYP items converted
+    let displaySubTotal = 0;
+    const baseCurrency = (typeof exchangeRateManager !== 'undefined' && exchangeRateManager)
+      ? (exchangeRateManager.getDisplayCurrency() || 'SYP')
+      : 'SYP';
+
+    const rows = document.querySelectorAll('#cartTable tbody tr');
+    rows.forEach((tr, idx) => {
       const qty = Math.max(1, parseFloat(tr.querySelector('.qty-input').value)||1);
       const priceField = tr.querySelector('.price-input');
       const price = Math.max(0, parseFloat(priceField.value)||0);
-      const lineTot = qty * price;
-      subTotal += lineTot;
-      console.log(price);
-      // console.log(formatPriceWithذExchange(price, currency));
-      tr.querySelector('.item-total').textContent = formatPriceWithExchangeSafe(lineTot, currency);
+      if (cart[idx]) { cart[idx].quantity = qty; cart[idx].unit_price = price; }
+      const lineRaw = qty * price;
+      const itemCurrency = (cart[idx] && cart[idx].currency) ? cart[idx].currency : 'SYP';
+      const lineDisplay = (typeof convertPriceWithExchange === 'function')
+        ? convertPriceWithExchange(lineRaw, itemCurrency, baseCurrency)
+        : lineRaw;
+      displaySubTotal += lineDisplay;
+      if (typeof exchangeRateManager !== 'undefined' && exchangeRateManager) {
+        tr.querySelector('.item-total').textContent = exchangeRateManager.formatPrice(lineDisplay, baseCurrency);
+      } else {
+        tr.querySelector('.item-total').textContent = lineDisplay.toFixed(2) + ' ' + baseCurrency;
+      }
     });
-    
+
     const discount = Math.max(0, parseFloat(document.getElementById('discountInput').value) || 0);
-    const taxAmount = subTotal * taxRate / 100;
-    const grandTotal = subTotal + taxAmount - discount;
-    
-    document.getElementById('subTotal').textContent = formatPriceWithExchangeSafe(subTotal, currency);
-    document.getElementById('taxAmount').textContent = formatPriceWithExchangeSafe(taxAmount, currency);
-    document.getElementById('grandTotal').textContent = formatPriceWithExchangeSafe(grandTotal, currency);
+    const taxAmount = displaySubTotal * taxRate / 100;
+    const grandTotal = displaySubTotal + taxAmount - discount;
+
+    if (typeof exchangeRateManager !== 'undefined' && exchangeRateManager) {
+      document.getElementById('subTotal').textContent = exchangeRateManager.formatPrice(displaySubTotal, baseCurrency);
+      document.getElementById('taxAmount').textContent = exchangeRateManager.formatPrice(taxAmount, baseCurrency);
+      document.getElementById('grandTotal').textContent = exchangeRateManager.formatPrice(grandTotal, baseCurrency);
+    } else {
+      document.getElementById('subTotal').textContent = displaySubTotal.toFixed(2) + ' ' + baseCurrency;
+      document.getElementById('taxAmount').textContent = taxAmount.toFixed(2) + ' ' + baseCurrency;
+      document.getElementById('grandTotal').textContent = grandTotal.toFixed(2) + ' ' + baseCurrency;
+    }
     document.getElementById('checkoutBtn').disabled = cart.length === 0;
   }
 
@@ -568,6 +591,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const name_en = btn.dataset.namen;
     const price = parseFloat(btn.dataset.price);
     const groupId = parseInt(btn.dataset.groupId);
+    const itemCurrency = btn.dataset.currency || 'SYP';
     
     // **التعديل المقترح هنا:**
     const itemCard = btn.closest('.card'); // البحث عن العنصر الأب الذي يمثل البطاقة
@@ -576,7 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const existingIndex = cart.findIndex(it => String(it.item_id) === String(id));
     if (existingIndex !== -1) { cart[existingIndex].quantity += quantity; }
-    else { cart.push({ item_id: id, name, name_en, unit_price: price, quantity, group_id: groupId }); }
+    else { cart.push({ item_id: id, name, name_en, unit_price: price, quantity, group_id: groupId, currency: itemCurrency }); }
     renderCart();
     toastOk('تمت الإضافة إلى السلة');
   }
@@ -732,6 +756,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     ctx.font = `${Math.max(12, fsItem)}px Arial`;
     ctx.fillStyle = '#000';
+    // Compute display currency for invoice
+    const invBaseCurrency = (typeof exchangeRateManager !== 'undefined' && exchangeRateManager) ? (exchangeRateManager.getDisplayCurrency() || 'SYP') : 'SYP';
+    let calcDisplaySubTotal = 0;
     items.forEach(item => {
         let x = width - padding;
 
@@ -752,10 +779,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const qty = item.quantity;
         const price = item.unit_price;
         const tot = (qty * item.unit_price);
-        
-        // 🚨 التعديل الأول: تطبيق دالة التنسيق على السعر الإفرادي والإجمالي للصنف
-        const formattedPrice = formatPriceWithExchangeSafe(price, currency);
-        const formattedTot = formatPriceWithExchangeSafe(tot, currency);
+        const itemCurr = item.currency || 'SYP';
+        // Convert line to base (offer) currency for display
+        const totDisplay = (typeof convertPriceWithExchange === 'function') ? convertPriceWithExchange(tot, itemCurr, invBaseCurrency) : tot;
+        calcDisplaySubTotal += totDisplay;
+        const formattedPrice = formatPriceWithExchangeSafe(price, itemCurr);
+        const formattedTot = (typeof exchangeRateManager !== 'undefined' && exchangeRateManager)
+          ? exchangeRateManager.formatPrice(totDisplay, invBaseCurrency)
+          : (totDisplay.toFixed(2) + ' ' + invBaseCurrency);
         
         const cells = [nameLines.join('\n'), qty, formattedPrice, formattedTot];
 
@@ -814,10 +845,12 @@ document.addEventListener('DOMContentLoaded', () => {
     ctx.stroke();
     y += 30;
 
-    // 🚨 التعديل الثاني: تطبيق دالة التنسيق على الإجماليات النهائية
-    const formattedSubTotal = formatPriceWithExchangeSafe(subTotal, currency);
-    const formattedTaxAmount = formatPriceWithExchangeSafe(taxAmount, currency);
-    const formattedTotal = formatPriceWithExchangeSafe(total, currency);
+    // 🚨 التعديل الثاني: تطبيق دالة التنسيق على الإجماليات النهائية باستخدام عملة العرض
+    const taxAmountDisplay = (typeof convertPriceWithExchange === 'function') ? convertPriceWithExchange(taxAmount, (items[0]?.currency || 'SYP'), invBaseCurrency) : taxAmount;
+    const totalDisplay = calcDisplaySubTotal + taxAmount - ( (subTotal + taxAmount) - total ); // keep discount effect
+    const formattedSubTotal = (typeof exchangeRateManager !== 'undefined' && exchangeRateManager) ? exchangeRateManager.formatPrice(calcDisplaySubTotal, invBaseCurrency) : (calcDisplaySubTotal.toFixed(2) + ' ' + invBaseCurrency);
+    const formattedTaxAmount = (typeof exchangeRateManager !== 'undefined' && exchangeRateManager) ? exchangeRateManager.formatPrice(taxAmountDisplay, invBaseCurrency) : (taxAmountDisplay.toFixed(2) + ' ' + invBaseCurrency);
+    const formattedTotal = (typeof exchangeRateManager !== 'undefined' && exchangeRateManager) ? exchangeRateManager.formatPrice(totalDisplay, invBaseCurrency) : (totalDisplay.toFixed(2) + ' ' + invBaseCurrency);
 
 
     ctx.font = `bold ${Math.max(12, fsTotal)}px Arial`;
@@ -886,7 +919,7 @@ if (barcodeInput) {
       // ابحث إن كان العنصر موجوداً بدون ملاحظات (لأن إضافة بالباركود بدون ملاحظات غالباً)
       const existing = cart.find(i => String(i.item_id) === String(id) && (!i.notes || i.notes.length === 0));
       if (existing) existing.quantity = (existing.quantity || 0) + 1;
-      else cart.push({ item_id: id, name: name_ar + (name_en ? ` / ${name_en}` : ''), name_en, unit_price: price, quantity: 1, group_id: groupId });
+      else cart.push({ item_id: id, name: name_ar + (name_en ? ` / ${name_en}` : ''), name_en, unit_price: price, quantity: 1, group_id: groupId, currency: it.currency || 'SYP' });
 
       renderCart();
       barcodeInput.value = '';
@@ -924,7 +957,7 @@ if (barcodeInput) {
           <div class="card h-100">
             <div class="card-body d-flex flex-column">
               <h5 class="card-title">${item.name_ar}</h5>
-              <p class="price text-muted mb-2">${formatPriceWithExchangeSafe(item.price, currency)}</p>
+              <p class="price text-muted mb-2">${formatPriceWithExchangeSafe(item.price, item.currency || 'SYP')}</p>
               <div class="mt-auto">
                 <input type="number" class="form-control mb-2 qty-input" placeholder="الكمية" min="1" value="1" data-auth="qty_input" ${item.stock <= 0 ? 'disabled' : ''}>
                 <div class="row mt-2">
@@ -933,6 +966,7 @@ if (barcodeInput) {
                         data-name="${item.name_ar}"
                         data-namen="${item.name_en}"
                         data-price="${item.price}"
+                        data-currency="${item.currency || 'SYP'}"
                         data-group-id="${item.group_id}">
                   إضافة للسلة
                 </button>
@@ -943,6 +977,7 @@ if (barcodeInput) {
                         data-name="${item.name_ar}"
                         data-namen="${item.name_en}"
                         data-price="${item.price}"
+                        data-currency="${item.currency || 'SYP'}"
                         data-group-id="${groupId}"> ملاحظات
                     </button>
                 </div>

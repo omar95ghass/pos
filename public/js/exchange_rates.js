@@ -17,6 +17,8 @@ class ExchangeRateManager {
             const result = await response.json();
             if (result.success) {
                 this.settings = result.data;
+                // Enforce exchange logic ON globally
+                this.settings.exchange_rate_enabled = 1;
             }
         } catch (error) {
             console.error('Failed to load exchange rate settings:', error);
@@ -45,24 +47,15 @@ class ExchangeRateManager {
 
         // Use rates from system settings first
         if (this.settings) {
-            if (fromCurrency === 'USD' && toCurrency === 'SYP') {
-                return this.settings.usd_to_syp_rate || 15000;
-            }
-            if (fromCurrency === 'TRY' && toCurrency === 'SYP') {
-                return this.settings.try_to_syp_rate || 500;
-            }
-            if (fromCurrency === 'SYP' && toCurrency === 'USD') {
-                return 1 / (this.settings.usd_to_syp_rate || 15000);
-            }
-            if (fromCurrency === 'SYP' && toCurrency === 'TRY') {
-                return 1 / (this.settings.try_to_syp_rate || 500);
-            }
-            if (fromCurrency === 'USD' && toCurrency === 'TRY') {
-                return (this.settings.usd_to_syp_rate || 15000) / (this.settings.try_to_syp_rate || 500);
-            }
-            if (fromCurrency === 'TRY' && toCurrency === 'USD') {
-                return (this.settings.try_to_syp_rate || 500) / (this.settings.usd_to_syp_rate || 15000);
-            }
+            // Enforce break-even rules explicitly
+            const usdToSyp = parseFloat(this.settings.usd_to_syp_rate || 15000);
+            const tryToSyp = parseFloat(this.settings.try_to_syp_rate || 500);
+            if (fromCurrency === 'USD' && toCurrency === 'SYP') return usdToSyp;
+            if (fromCurrency === 'SYP' && toCurrency === 'USD') return 1 / usdToSyp;
+            if (fromCurrency === 'TRY' && toCurrency === 'SYP') return tryToSyp;
+            if (fromCurrency === 'SYP' && toCurrency === 'TRY') return 1 / tryToSyp;
+            if (fromCurrency === 'USD' && toCurrency === 'TRY') return usdToSyp / tryToSyp;
+            if (fromCurrency === 'TRY' && toCurrency === 'USD') return tryToSyp / usdToSyp;
         }
 
         // Fallback to database rates
@@ -81,20 +74,12 @@ class ExchangeRateManager {
     }
 
     convertPrice(amount, fromCurrency, toCurrency) {
-        if (!this.settings || !this.settings.exchange_rate_enabled) {
-            return amount;
-        }
-
         const rate = this.getRate(fromCurrency, toCurrency);
         return amount * rate;
     }
 
     convertToDisplayCurrency(price, originalCurrency) {
-        if (!this.settings || !this.settings.exchange_rate_enabled) {
-            return price;
-        }
-
-        const baseCurrency = this.settings.base_currency || 'SYP';
+        const baseCurrency = this.settings?.base_currency || 'SYP';
         return this.convertPrice(price, originalCurrency, baseCurrency);
     }
 
@@ -113,21 +98,13 @@ class ExchangeRateManager {
     }
 
     formatDisplayPrice(price, originalCurrency) {
-        if (!this.settings || !this.settings.exchange_rate_enabled) {
-            return this.formatPrice(price, originalCurrency);
-        }
-
-        const baseCurrency = this.settings.base_currency || 'SYP';
+        const baseCurrency = this.settings?.base_currency || 'SYP';
         const convertedPrice = this.convertToDisplayCurrency(price, originalCurrency);
         return this.formatPrice(convertedPrice, baseCurrency);
     }
 
     // Update all prices on the page
     updatePagePrices() {
-        if (!this.settings || !this.settings.exchange_rate_enabled) {
-            return;
-        }
-
         // Find all elements with data-price attributes
         const priceElements = document.querySelectorAll('[data-price]');
         priceElements.forEach(element => {
@@ -165,15 +142,12 @@ class ExchangeRateManager {
 
     // Get display currency
     getDisplayCurrency() {
-        if (!this.settings || !this.settings.exchange_rate_enabled) {
-            return null;
-        }
-        return this.settings.base_currency || 'SYP';
+        return this.settings?.base_currency || 'SYP';
     }
 
     // Check if exchange rates are enabled
     isEnabled() {
-        return this.settings && this.settings.exchange_rate_enabled;
+        return true;
     }
 }
 

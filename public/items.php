@@ -22,6 +22,7 @@ $items = $selectedGroupId ? $itemModel->allByGroup($selectedGroupId) : [];
 $settings = $db->query("SELECT currency FROM System_Settings ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC) ?: ['currency' => 'SYP'];
 ?>
 <?php include 'header.php'; ?>
+<?php $exchangeRateManager = new ExchangeRate($db); $exchangeSettings = $exchangeRateManager->getSystemSettings(); ?>
 
 <div class="row">
   <div class="col-md-3">
@@ -68,9 +69,8 @@ $settings = $db->query("SELECT currency FROM System_Settings ORDER BY id DESC LI
             $displayPrice = (float)$i['price'];
             $itemCurrency = $i['currency'] ?? 'SYP';
             
-            if ($exchangeSettings['exchange_rate_enabled']) {
-              $displayPrice = $exchangeRateManager->convertToDisplayCurrency($displayPrice, $itemCurrency);
-            }
+            // Always convert using exchange settings (break-even enforced)
+            $displayPrice = $exchangeRateManager->convertToDisplayCurrency($displayPrice, $itemCurrency);
           ?>
             <tr>
               <td><?= $i['id'] ?></td>
@@ -79,7 +79,7 @@ $settings = $db->query("SELECT currency FROM System_Settings ORDER BY id DESC LI
               <td><?= htmlspecialchars($i['barcode']) ?></td>
               <td data-price="<?= htmlspecialchars($i['price']) ?>" data-currency="<?= $itemCurrency ?>">
                 <?= number_format($displayPrice, 2) ?>
-                <?= $exchangeSettings['exchange_rate_enabled'] ? ' ' . $exchangeSettings['base_currency'] : ' ' . $itemCurrency ?>
+                <?= ' ' . $exchangeSettings['base_currency'] ?>
               </td>
               <td><?= $itemCurrency ?></td>
               <td><?= htmlspecialchars($i['stock']) ?></td>

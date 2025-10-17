@@ -120,10 +120,8 @@ $usersList = $db->query("SELECT id, username FROM Users ORDER BY username")->fet
         $totalAmount = (float)$row['total_amount'];
         $avgAmount = (float)$row['avg_amount'];
         
-        if ($exchangeSettings['exchange_rate_enabled']) {
-          $totalAmount = $exchangeRateManager->convertToDisplayCurrency($totalAmount, $row['currency']);
-          $avgAmount = $exchangeRateManager->convertToDisplayCurrency($avgAmount, $row['currency']);
-        }
+        $totalAmount = $exchangeRateManager->convertToDisplayCurrency($totalAmount, $row['currency']);
+        $avgAmount = $exchangeRateManager->convertToDisplayCurrency($avgAmount, $row['currency']);
       ?>
       <tr>
         <td><?= htmlspecialchars($row['username']) ?></td>
@@ -146,9 +144,7 @@ $usersList = $db->query("SELECT id, username FROM Users ORDER BY username")->fet
         // Convert prices if exchange rate is enabled
         $total = (float)$o['total'];
         
-        if ($exchangeSettings['exchange_rate_enabled'] != 0.0) {
-          $total = $exchangeRateManager->convertToDisplayCurrency($total, $o['currency']);
-        }
+        $total = $exchangeRateManager->convertToDisplayCurrency($total, $o['currency']);
       ?>
       <tr>
         <td><?= $o['order_id'] ?></td>
